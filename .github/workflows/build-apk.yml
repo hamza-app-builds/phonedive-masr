@@ -21,13 +21,10 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android Build-Tools & Platform 35
+      - name: Accept Android Licenses & Ensure Platform 35
         run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Run Build and Tests
         run: |
@@ -42,25 +39,3 @@ jobs:
         with:
           name: PhoneDive-Masr-Release-APK
           path: release/*.apk
-
-      - name: Create GitHub Release (On Tag/Main Push)
-        if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.0
-          name: PhoneDive Masr v1.0.0 (Release)
-          body: |
-            ## دايف مصر (PhoneDive Masr) v1.0.0
-            
-            أول مساعد صوتي ولمسي ذكي بالهاتف مخصص للهجات المصرية مع حماية كاملة لتطبيقات البنوك وإنستاباي.
-            
-            ### المميزات:
-            - 🎙️ دعم 6 لهجات مصرية (قاهري، صعيدي، بحري، إسكندراني، بدوي، نوبي).
-            - 🛡️ درع حماية إنستاباي والمحافظ والبنوك (Financial Shield).
-            - ⚡ وضع محلي 100% أوفلاين للأوامر اليومية بدون نت وبدون استهلاك باقة.
-            - 🔵 زر عائم ذكي (Floating Action Orb) تفاعلي وسلس.
-            - 🔒 حماية تامة بدون طلب إيقاف Play Protect.
-            - 💬 مساعد وأتمتة الواتساب وتلخيص الرسائل.
-          files: release/*.apk
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
