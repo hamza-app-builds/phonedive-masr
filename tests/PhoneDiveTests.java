@@ -108,6 +108,34 @@ public class PhoneDiveTests {
         assertEquals("Launch App Intent",
                 EgyptianDialectEngine.CanonicalIntent.LAUNCH_APP,
                 EgyptianDialectEngine.resolveIntent("افتحلي تطبيق الواتساب"));
+
+        assertEquals("Greeting Intent",
+                EgyptianDialectEngine.CanonicalIntent.GREETING,
+                EgyptianDialectEngine.resolveIntent("ازيك يا باشا"));
+
+        assertEquals("Time Intent",
+                EgyptianDialectEngine.CanonicalIntent.TIME_QUERY,
+                EgyptianDialectEngine.resolveIntent("الساعة كام دلوقتي"));
+
+        assertEquals("Date Intent",
+                EgyptianDialectEngine.CanonicalIntent.DATE_QUERY,
+                EgyptianDialectEngine.resolveIntent("النهاردة ايه"));
+
+        assertEquals("Identity Intent",
+                EgyptianDialectEngine.CanonicalIntent.IDENTITY_QUERY,
+                EgyptianDialectEngine.resolveIntent("مين انت يا دايف"));
+
+        assertEquals("Gratitude Intent",
+                EgyptianDialectEngine.CanonicalIntent.GRATITUDE,
+                EgyptianDialectEngine.resolveIntent("شكرا يا غالي"));
+
+        assertEquals("Joke Intent",
+                EgyptianDialectEngine.CanonicalIntent.JOKE_QUERY,
+                EgyptianDialectEngine.resolveIntent("احكيلي نكتة تضحك"));
+
+        assertEquals("Battery Intent",
+                EgyptianDialectEngine.CanonicalIntent.BATTERY_QUERY,
+                EgyptianDialectEngine.resolveIntent("شحن البطارية كام"));
     }
 
     private static void testFinancialShield() {

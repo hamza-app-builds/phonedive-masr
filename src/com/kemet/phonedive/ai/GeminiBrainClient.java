@@ -21,14 +21,23 @@ import java.nio.charset.StandardCharsets;
 /**
  * Gemini AI Brain Client.
  * Communicates with Google Gemini Flash for complex phone planning and screen reasoning.
- * Securely stores user API keys and supports offline fallbacks.
+ * Features automated multi-model failover, API key sanitization, and structured Egyptian responses.
  */
 public class GeminiBrainClient {
 
     private static final String TAG = "GeminiBrainClient";
     private static final String PREF_NAME = "phonedive_secure_prefs";
     private static final String KEY_GEMINI_API = "gemini_api_key";
-    private static final String DEFAULT_MODEL = "gemini-1.5-flash";
+    private static final String KEY_WORKING_MODEL = "cached_working_gemini_model";
+
+    // 2026 Production Candidate Models with Automatic Failover
+    private static final String[] CANDIDATE_MODELS = {
+            "gemini-2.5-flash",
+            "gemini-2.0-flash",
+            "gemini-flash-latest",
+            "gemini-2.5-flash-lite",
+            "gemini-3.8-flash"
+    };
 
     public interface BrainCallback {
         void onSuccess(ActionPlan plan);
@@ -50,8 +59,12 @@ public class GeminiBrainClient {
     }
 
     public static void saveApiKey(Context context, String apiKey) {
+        if (apiKey == null) apiKey = "";
+        String cleanKey = apiKey.trim().replaceAll("^[\"']|[\"']$", "");
+        if (cleanKey.startsWith("key=")) cleanKey = cleanKey.substring(4).trim();
+
         SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        prefs.edit().putString(KEY_GEMINI_API, apiKey.trim()).apply();
+        prefs.edit().putString(KEY_GEMINI_API, cleanKey).apply();
     }
 
     public static String getApiKey(Context context) {
@@ -65,7 +78,7 @@ public class GeminiBrainClient {
     }
 
     /**
-     * Sends user command + current screen hierarchy to Gemini Flash.
+     * Sends user command + screen summary to Gemini Flash with multi-model failover.
      */
     public static void queryBrain(Context context,
                                   String userQuery,
@@ -73,93 +86,170 @@ public class GeminiBrainClient {
                                   EgyptianDialectEngine.Dialect dialect,
                                   BrainCallback callback) {
 
-        String apiKey = getApiKey(context);
-        if (apiKey.isEmpty()) {
+        String rawKey = getApiKey(context);
+        if (rawKey.isEmpty()) {
             if (callback != null) {
-                callback.onError("مفتاح Gemini غير مدخل. يمكنك إدخاله من الإعدادات أو استخدام الأوامر المحلية أوفلاين.");
+                callback.onError("مفتاح Gemini غير مسجل. يمكنك إضافته من التطبيق أو استخدام الأوامر المحلية أوفلاين!");
             }
             return;
         }
 
+        final String apiKey = rawKey.trim().replaceAll("^[\"']|[\"']$", "");
+
         new Thread(() -> {
-            try {
-                String systemPrompt = buildSystemPrompt(dialect);
-                String userPrompt = "User Command: " + userQuery + "\n\n" + screenSummary;
+            SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+            String cachedModel = prefs.getString(KEY_WORKING_MODEL, CANDIDATE_MODELS[0]);
 
-                JSONObject requestJson = new JSONObject();
-                
-                // System Instruction
-                JSONObject systemContent = new JSONObject();
-                JSONArray systemParts = new JSONArray();
-                systemParts.put(new JSONObject().put("text", systemPrompt));
-                systemContent.put("parts", systemParts);
-                requestJson.put("system_instruction", systemContent);
+            // Try cached model first, then the remaining candidates
+            String[] tryModels = buildTryModelList(cachedModel);
 
-                // User Content
-                JSONArray contentsArray = new JSONArray();
-                JSONObject userContent = new JSONObject();
-                JSONArray userParts = new JSONArray();
-                userParts.put(new JSONObject().put("text", userPrompt));
-                userContent.put("parts", userParts);
-                contentsArray.put(userContent);
-                requestJson.put("contents", contentsArray);
+            String lastErrorMessage = "تعذر الاتصال بسيرفر الذكاء الاصطناعي";
+            boolean success = false;
 
-                // Generation Config (JSON output)
-                JSONObject genConfig = new JSONObject();
-                genConfig.put("response_mime_type", "application/json");
-                genConfig.put("temperature", 0.2);
-                requestJson.put("generationConfig", genConfig);
+            for (String modelName : tryModels) {
+                try {
+                    String resultJson = executeGeminiRequest(modelName, apiKey, userQuery, screenSummary, dialect);
+                    if (resultJson != null) {
+                        ActionPlan plan = parseActionPlan(resultJson);
+                        // Cache the working model
+                        prefs.edit().putString(KEY_WORKING_MODEL, modelName).apply();
+                        success = true;
 
-                String endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" 
-                        + DEFAULT_MODEL + ":generateContent?key=" + apiKey;
-
-                URL url = new URL(endpoint);
-                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                conn.setRequestMethod("POST");
-                conn.setRequestProperty("Content-Type", "application/json");
-                conn.setConnectTimeout(12000);
-                conn.setReadTimeout(15000);
-                conn.setDoOutput(true);
-
-                byte[] postData = requestJson.toString().getBytes(StandardCharsets.UTF_8);
-                try (OutputStream os = conn.getOutputStream()) {
-                    os.write(postData);
-                }
-
-                int responseCode = conn.getResponseCode();
-                if (responseCode == HttpURLConnection.HTTP_OK) {
-                    BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8));
-                    StringBuilder responseSb = new StringBuilder();
-                    String line;
-                    while ((line = br.readLine()) != null) {
-                        responseSb.append(line);
+                        new Handler(Looper.getMainLooper()).post(() -> {
+                            if (callback != null) callback.onSuccess(plan);
+                        });
+                        break;
                     }
-                    br.close();
-
-                    ActionPlan plan = parseActionPlan(responseSb.toString());
-                    new Handler(Looper.getMainLooper()).post(() -> {
-                        if (callback != null) callback.onSuccess(plan);
-                    });
-                } else {
-                    new Handler(Looper.getMainLooper()).post(() -> {
-                        if (callback != null) callback.onError("خطأ في الاتصال بالذكاء الاصطناعي (كود " + responseCode + ")");
-                    });
+                } catch (GeminiHttpException ghe) {
+                    Log.w(TAG, "Model " + modelName + " failed: HTTP " + ghe.statusCode + " - " + ghe.getMessage());
+                    if (ghe.statusCode == 404) {
+                        // Model 404 -> Failover to next candidate model in list
+                        lastErrorMessage = "تم محاولة الاتصال بنموذج أحدث..";
+                        continue;
+                    } else if (ghe.statusCode == 400) {
+                        lastErrorMessage = "مفتاح Gemini غير صالح. يرجى التأكد من نسخه من Google AI Studio وحفظه بالتطبيق.";
+                        break;
+                    } else if (ghe.statusCode == 429) {
+                        lastErrorMessage = "تم استهلاك الحصة المجانية المؤقتة لـ Gemini، انتظر دقيقة وجرب تاني.";
+                        break;
+                    } else {
+                        lastErrorMessage = "خطأ في الاتصال (كود " + ghe.statusCode + "): " + ghe.getMessage();
+                    }
+                } catch (Throwable t) {
+                    Log.e(TAG, "Network error with model " + modelName + ": " + t.getMessage());
+                    lastErrorMessage = "تأكد من تشغيل باقة النت أو الواي فاي يا باشا";
                 }
-                conn.disconnect();
+            }
 
-            } catch (Exception e) {
-                Log.e(TAG, "Brain query error: " + e.getMessage());
+            if (!success) {
+                final String finalMsg = lastErrorMessage;
                 new Handler(Looper.getMainLooper()).post(() -> {
-                    if (callback != null) callback.onError("تعذر الاتصال: " + e.getMessage());
+                    if (callback != null) callback.onError(finalMsg);
                 });
             }
         }).start();
     }
 
+    private static String[] buildTryModelList(String preferredModel) {
+        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
+        set.add(preferredModel);
+        for (String m : CANDIDATE_MODELS) {
+            set.add(m);
+        }
+        return set.toArray(new String[0]);
+    }
+
+    private static class GeminiHttpException extends Exception {
+        public final int statusCode;
+        public GeminiHttpException(int code, String message) {
+            super(message);
+            this.statusCode = code;
+        }
+    }
+
+    private static String executeGeminiRequest(String modelName,
+                                              String apiKey,
+                                              String userQuery,
+                                              String screenSummary,
+                                              EgyptianDialectEngine.Dialect dialect) throws Exception {
+
+        String systemPrompt = buildSystemPrompt(dialect);
+        String userPrompt = "User Command: " + userQuery + "\n\n" + screenSummary;
+
+        JSONObject requestJson = new JSONObject();
+
+        // System Instruction
+        JSONObject systemContent = new JSONObject();
+        JSONArray systemParts = new JSONArray();
+        systemParts.put(new JSONObject().put("text", systemPrompt));
+        systemContent.put("parts", systemParts);
+        requestJson.put("system_instruction", systemContent);
+
+        // User Content
+        JSONArray contentsArray = new JSONArray();
+        JSONObject userContent = new JSONObject();
+        JSONArray userParts = new JSONArray();
+        userParts.put(new JSONObject().put("text", userPrompt));
+        userContent.put("parts", userParts);
+        contentsArray.put(userContent);
+        requestJson.put("contents", contentsArray);
+
+        // Generation Config
+        JSONObject genConfig = new JSONObject();
+        genConfig.put("responseMimeType", "application/json");
+        genConfig.put("temperature", 0.2);
+        requestJson.put("generationConfig", genConfig);
+
+        String endpoint = "https://generativelanguage.googleapis.com/v1beta/models/"
+                + modelName + ":generateContent?key=" + apiKey;
+
+        URL url = new URL(endpoint);
+        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        conn.setRequestMethod("POST");
+        conn.setRequestProperty("Content-Type", "application/json");
+        conn.setConnectTimeout(10000);
+        conn.setReadTimeout(14000);
+        conn.setDoOutput(true);
+
+        byte[] postData = requestJson.toString().getBytes(StandardCharsets.UTF_8);
+        try (OutputStream os = conn.getOutputStream()) {
+            os.write(postData);
+        }
+
+        int responseCode = conn.getResponseCode();
+        if (responseCode == HttpURLConnection.HTTP_OK) {
+            BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = br.readLine()) != null) {
+                sb.append(line);
+            }
+            br.close();
+            conn.disconnect();
+            return sb.toString();
+        } else {
+            // Read error details
+            String errorDetail = "";
+            try {
+                if (conn.getErrorStream() != null) {
+                    BufferedReader errBr = new BufferedReader(new InputStreamReader(conn.getErrorStream(), StandardCharsets.UTF_8));
+                    StringBuilder errSb = new StringBuilder();
+                    String errLine;
+                    while ((errLine = errBr.readLine()) != null) {
+                        errSb.append(errLine);
+                    }
+                    errBr.close();
+                    errorDetail = errSb.toString();
+                }
+            } catch (Throwable ignored) {}
+            conn.disconnect();
+            throw new GeminiHttpException(responseCode, errorDetail);
+        }
+    }
+
     private static String buildSystemPrompt(EgyptianDialectEngine.Dialect dialect) {
-        return "You are PhoneDive Masr, an autonomous mobile phone assistant in Egypt. " +
-                "You control the phone screen through accessibility actions to fulfill the user's intent. " +
-                "Current user dialect: " + dialect.getDisplayName() + ". " +
+        return "You are PhoneDive Masr, an intelligent mobile phone assistant tailored for Egypt. " +
+                "User's Egyptian Dialect: " + dialect.getDisplayName() + ". " +
                 "SAFETY RULES:\n" +
                 "1. NEVER click on financial transfer/confirm buttons or banking apps.\n" +
                 "2. NEVER reveal or type passwords, PINs, or verification OTP codes.\n" +
@@ -168,7 +258,7 @@ public class GeminiBrainClient {
                 "  \"action\": \"CLICK\" | \"TYPE\" | \"SCROLL\" | \"ANSWER\" | \"STOP\",\n" +
                 "  \"target\": \"Exact text or view ID on screen to interact with\",\n" +
                 "  \"text\": \"Text to type if action is TYPE\",\n" +
-                "  \"spokenReply\": \"Short, friendly Egyptian response explaining the action to user in their dialect\"\n" +
+                "  \"spokenReply\": \"Friendly, natural Egyptian response explaining the action to user in their dialect\"\n" +
                 "}";
     }
 

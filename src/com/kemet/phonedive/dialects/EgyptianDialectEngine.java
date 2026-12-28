@@ -43,6 +43,13 @@ public class EgyptianDialectEngine {
         CHECK_BALANCE,
         SUMMARIZE_TEXT,
         EMERGENCY_SOS,
+        GREETING,
+        TIME_QUERY,
+        DATE_QUERY,
+        IDENTITY_QUERY,
+        GRATITUDE,
+        JOKE_QUERY,
+        BATTERY_QUERY,
         UNKNOWN_COMPLEX
     }
 
@@ -146,22 +153,62 @@ public class EgyptianDialectEngine {
             return CanonicalIntent.CHECK_BALANCE;
         }
 
-        // 7. Calls
+        // 7. Battery Status
+        if (p.contains("بطارية") || p.contains("شحن الموبايل") || p.contains("نسبة الشحن") || p.contains("البطارية كام")) {
+            return CanonicalIntent.BATTERY_QUERY;
+        }
+
+        // 8. Time Query
+        if (p.contains("الساعة كام") || p.contains("الوقت كام") || p.contains("كام الساعة") || p.contains("الوقت ايه") || p.equals("الساعة")) {
+            return CanonicalIntent.TIME_QUERY;
+        }
+
+        // 9. Date Query
+        if (p.contains("النهاردة ايه") || p.contains("التاريخ كام") || p.contains("تاريخ النهاردة") || p.contains("تاريخ اليوم") || p.contains("يوم ايه النهاردة")) {
+            return CanonicalIntent.DATE_QUERY;
+        }
+
+        // 10. Identity Query
+        if (p.contains("مين انت") || p.contains("انت مين") || p.contains("اسمك ايه") || p.contains("عرفني بنفسك") || p.contains("بتعمل ايه") || p.contains("مين دايف")) {
+            return CanonicalIntent.IDENTITY_QUERY;
+        }
+
+        // 11. Gratitude
+        if (p.contains("شكرا") || p.contains("تسلم") || p.contains("حبيبي") || p.contains("الله يخليك") || p.contains("كلك ذوق") || p.contains("عفارم عليك")) {
+            return CanonicalIntent.GRATITUDE;
+        }
+
+        // 12. Jokes / Fun
+        if (p.contains("نكتة") || p.contains("نكته") || p.contains("ضحكني") || p.contains("فرفشني")) {
+            return CanonicalIntent.JOKE_QUERY;
+        }
+
+        // 13. Calls
         if (p.startsWith("رن على") || p.startsWith("كلم") || p.startsWith("اتصل ب") || p.contains("اتصل على")) {
             return CanonicalIntent.CALL_CONTACT;
         }
 
-        // 8. Messages / WhatsApp
+        // 14. Messages / WhatsApp
         if (p.startsWith("ابعت ل") || p.startsWith("قول ل") || p.startsWith("رسالة ل") || p.contains("على الواتس")) {
             return CanonicalIntent.SEND_MESSAGE;
         }
 
-        // 9. Launch App
+        // 15. Launch App
         if (p.startsWith("افتح") || p.startsWith("شغل") || p.startsWith("هاتلي") || p.startsWith("روّح على") || p.startsWith("وريني")) {
             return CanonicalIntent.LAUNCH_APP;
         }
 
-        // 10. Text summarization
+        // 16. Greetings & Social Banter
+        if (p.contains("ازيك") || p.contains("عامل ايه") || p.contains("اخبارك") || p.contains("أخبارك") ||
+                p.contains("صباح الخير") || p.contains("مساء الخير") || p.contains("سلام عليكم") || p.contains("السلام عليكم") ||
+                p.contains("صباح الفل") || p.contains("مساء الفل") || p.contains("اهلا") || p.contains("أهلا") ||
+                p.contains("مرحبا") || p.contains("مرحب") || p.contains("الو") || p.contains("ألو") ||
+                p.contains("سامعني") || p.contains("يا باشا") || p.contains("تست") || p.contains("يا عمنا") ||
+                p.contains("يا غالي") || p.contains("يا نشمي") || p.contains("مسكاجرو")) {
+            return CanonicalIntent.GREETING;
+        }
+
+        // 17. Text summarization
         if (p.contains("لخص") || p.contains("اقرأ الفويس") || p.contains("فويس نوت")) {
             return CanonicalIntent.SUMMARIZE_TEXT;
         }
