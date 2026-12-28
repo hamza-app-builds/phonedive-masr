@@ -8,4 +8,5 @@
     android:canRetrieveWindowContent="true"
     android:canPerformGestures="true"
     android:canRequestFilterKeyEvents="true"
+    android:isAccessibilityTool="true"
     android:settingsActivity="com.kemet.phonedive.MainActivity" />

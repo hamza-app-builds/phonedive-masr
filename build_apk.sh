@@ -13,10 +13,10 @@ KEY_ALIAS="phonedive"
 KEY_PASS="phonedive1234"
 
 OUT_DIR="$ROOT/release"
-FINAL_APK="$OUT_DIR/PhoneDive-Masr-v1.0.0-Release.apk"
+FINAL_APK="$OUT_DIR/PhoneDive-Masr-v1.0.1-Release.apk"
 
 echo "==============================================="
-echo " Building PhoneDive Masr Release APK "
+echo " Building PhoneDive Masr v1.0.1 Release APK "
 echo "==============================================="
 
 rm -rf "$BUILD" "$OUT_DIR"
@@ -88,6 +88,9 @@ echo "9) Signing release APK with apksigner..."
   --ks-pass "pass:$KEY_PASS" \
   --ks-key-alias "$KEY_ALIAS" \
   --key-pass "pass:$KEY_PASS" \
+  --v1-signing-enabled true \
+  --v2-signing-enabled true \
+  --v3-signing-enabled true \
   --out "$FINAL_APK" \
   "$BUILD/aligned.apk"
 
