@@ -28,6 +28,7 @@ import android.widget.Toast;
 import com.kemet.phonedive.R;
 import com.kemet.phonedive.core.PhoneDiveAccessibilityService;
 import com.kemet.phonedive.engine.VoiceCommandProcessor;
+import com.kemet.phonedive.engine.WakeWordDetector;
 
 /**
  * Foreground Service maintaining the interactive Floating Action Orb.
@@ -85,6 +86,7 @@ public class FloatingOrbService extends Service {
 
         if (Settings.canDrawOverlays(this)) {
             initFloatingViews();
+            WakeWordDetector.start(this);
         } else {
             Log.w(TAG, "SYSTEM_ALERT_WINDOW permission not granted.");
             stopSelf();
@@ -326,6 +328,7 @@ public class FloatingOrbService extends Service {
     public void onDestroy() {
         super.onDestroy();
         sInstance = null;
+        WakeWordDetector.stop();
         if (mWindowManager != null && mRootContainer != null) {
             try {
                 mWindowManager.removeView(mRootContainer);

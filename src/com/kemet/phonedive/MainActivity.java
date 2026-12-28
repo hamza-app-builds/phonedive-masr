@@ -16,6 +16,7 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.Spinner;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -23,6 +24,7 @@ import com.kemet.phonedive.ai.GeminiBrainClient;
 import com.kemet.phonedive.core.PhoneDiveAccessibilityService;
 import com.kemet.phonedive.dialects.EgyptianDialectEngine;
 import com.kemet.phonedive.engine.VoiceCommandProcessor;
+import com.kemet.phonedive.engine.WakeWordDetector;
 import com.kemet.phonedive.overlay.FloatingOrbService;
 import com.kemet.phonedive.shield.FinancialShield;
 
@@ -49,6 +51,7 @@ public class MainActivity extends Activity {
 
     private Button mBtnTestVoice;
     private Button mBtnTestShield;
+    private Switch mSwitchWakeWord;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -65,6 +68,9 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         updatePermissionStatuses();
+        if (mSwitchWakeWord != null) {
+            mSwitchWakeWord.setChecked(WakeWordDetector.isWakeWordEnabled(this));
+        }
     }
 
     private void bindViews() {
@@ -76,6 +82,15 @@ public class MainActivity extends Activity {
 
         mTvMicStatus = findViewById(R.id.tv_mic_status);
         mBtnEnableMic = findViewById(R.id.btn_enable_mic);
+
+        mSwitchWakeWord = findViewById(R.id.switch_wake_word);
+        if (mSwitchWakeWord != null) {
+            mSwitchWakeWord.setChecked(WakeWordDetector.isWakeWordEnabled(this));
+            mSwitchWakeWord.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                WakeWordDetector.setWakeWordEnabled(this, isChecked);
+                Toast.makeText(this, isChecked ? "تم تفعيل الاستماع بالنداء (يا دايف)!" : "تم إيقاف الاستماع بالنداء", Toast.LENGTH_SHORT).show();
+            });
+        }
 
         mSpinnerDialect = findViewById(R.id.spinner_dialect);
         mEtGeminiKey = findViewById(R.id.et_gemini_key);

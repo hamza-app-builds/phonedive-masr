@@ -139,6 +139,45 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Hands-Free Wake Word Card -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:background="@color/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="الاستماع بالنداء (بدون لمس الهاتف)"
+                    android:textColor="@color/kemet_gold"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <Switch
+                    android:id="@+id/switch_wake_word"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="قل «يا دايف» أو «يا مساعد» أو «يا باشا» وسيبدأ المساعد في الاستماع وتنفيذ جملتك فوراً بدون الحاجة للضغط على الزر العائم!"
+                android:textColor="@color/nile_cyan_light"
+                android:textSize="12sp" />
+        </LinearLayout>
+
         <!-- Dialect Selector Card -->
         <LinearLayout
             android:layout_width="match_parent"

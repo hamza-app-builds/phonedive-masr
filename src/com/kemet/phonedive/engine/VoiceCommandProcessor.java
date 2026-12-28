@@ -8,7 +8,6 @@ import android.os.Looper;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
-import android.speech.tts.TextToSpeech;
 import android.util.Log;
 import android.widget.Toast;
 
@@ -18,7 +17,6 @@ import com.kemet.phonedive.dialects.EgyptianDialectEngine;
 import com.kemet.phonedive.overlay.FloatingOrbService;
 
 import java.util.ArrayList;
-import java.util.Locale;
 
 /**
  * Orchestrator for Voice Commands & AI Screen Action Loop.
@@ -28,17 +26,27 @@ public class VoiceCommandProcessor {
 
     private static final String TAG = "VoiceCommandProcessor";
     private static SpeechRecognizer sSpeechRecognizer;
-    private static TextToSpeech sTts;
+
+    public interface CommandCompletionListener {
+        void onFinished();
+    }
 
     public static void startVoiceListening(Context context) {
+        startVoiceListening(context, null);
+    }
+
+    public static void startVoiceListening(Context context, CommandCompletionListener listener) {
         new Handler(Looper.getMainLooper()).post(() -> {
             if (!SpeechRecognizer.isRecognitionAvailable(context)) {
                 Toast.makeText(context, "التعرف الصوتي غير متاح حالياً", Toast.LENGTH_SHORT).show();
+                if (listener != null) listener.onFinished();
                 return;
             }
 
             if (sSpeechRecognizer != null) {
-                sSpeechRecognizer.destroy();
+                try {
+                    sSpeechRecognizer.destroy();
+                } catch (Exception ignored) {}
             }
 
             sSpeechRecognizer = SpeechRecognizer.createSpeechRecognizer(context);
@@ -72,6 +80,7 @@ public class VoiceCommandProcessor {
                 public void onError(int error) {
                     Log.w(TAG, "Speech error code: " + error);
                     FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, "ما سمعتش كويس يا باشا");
+                    if (listener != null) listener.onFinished();
                 }
 
                 @Override
@@ -79,9 +88,10 @@ public class VoiceCommandProcessor {
                     ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (matches != null && !matches.isEmpty()) {
                         String recognizedQuery = matches.get(0);
-                        processVoiceCommand(context, recognizedQuery);
+                        processVoiceCommand(context, recognizedQuery, listener);
                     } else {
                         FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, "مفيش كلام اتلقط");
+                        if (listener != null) listener.onFinished();
                     }
                 }
 
@@ -97,12 +107,20 @@ public class VoiceCommandProcessor {
             } catch (Exception e) {
                 Log.e(TAG, "Failed to start speech listening: " + e.getMessage());
                 FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, null);
+                if (listener != null) listener.onFinished();
             }
         });
     }
 
     public static void processVoiceCommand(Context context, String query) {
-        if (query == null || query.trim().isEmpty()) return;
+        processVoiceCommand(context, query, null);
+    }
+
+    public static void processVoiceCommand(Context context, String query, CommandCompletionListener listener) {
+        if (query == null || query.trim().isEmpty()) {
+            if (listener != null) listener.onFinished();
+            return;
+        }
 
         // 1. Dialect classification
         EgyptianDialectEngine.Dialect dialect = EgyptianDialectEngine.detectDialect(query);
@@ -117,6 +135,7 @@ public class VoiceCommandProcessor {
             speakReply(context, localResult.feedbackMessage);
             new Handler(Looper.getMainLooper()).postDelayed(() -> {
                 FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, null);
+                if (listener != null) listener.onFinished();
             }, 3000);
             return;
         }
@@ -127,6 +146,7 @@ public class VoiceCommandProcessor {
             String errorMsg = "خدمة إمكانية الوصول غير مفعلة. يرجى تفعيلها من الإعدادات.";
             FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, errorMsg);
             speakReply(context, errorMsg);
+            if (listener != null) listener.onFinished();
             return;
         }
 
@@ -139,18 +159,19 @@ public class VoiceCommandProcessor {
                 FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.EXECUTING, plan.spokenReply);
                 speakReply(context, plan.spokenReply);
 
-                executePlanAction(service, plan);
+                executePlanAction(service, plan, listener);
             }
 
             @Override
             public void onError(String errorMessage) {
                 FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, errorMessage);
                 speakReply(context, errorMessage);
+                if (listener != null) listener.onFinished();
             }
         });
     }
 
-    private static void executePlanAction(PhoneDiveAccessibilityService service, GeminiBrainClient.ActionPlan plan) {
+    private static void executePlanAction(PhoneDiveAccessibilityService service, GeminiBrainClient.ActionPlan plan, CommandCompletionListener listener) {
         service.setExecuting(true);
 
         switch (plan.action) {
@@ -159,6 +180,7 @@ public class VoiceCommandProcessor {
                     service.setExecuting(false);
                     new Handler(Looper.getMainLooper()).postDelayed(() -> {
                         FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, null);
+                        if (listener != null) listener.onFinished();
                     }, 2500);
                 });
                 break;
@@ -168,6 +190,7 @@ public class VoiceCommandProcessor {
                     service.setExecuting(false);
                     new Handler(Looper.getMainLooper()).postDelayed(() -> {
                         FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, null);
+                        if (listener != null) listener.onFinished();
                     }, 2500);
                 });
                 break;
@@ -178,6 +201,7 @@ public class VoiceCommandProcessor {
                     service.setExecuting(false);
                     new Handler(Looper.getMainLooper()).postDelayed(() -> {
                         FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, null);
+                        if (listener != null) listener.onFinished();
                     }, 2000);
                 });
                 break;
@@ -187,24 +211,14 @@ public class VoiceCommandProcessor {
                 service.setExecuting(false);
                 new Handler(Looper.getMainLooper()).postDelayed(() -> {
                     FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, null);
+                    if (listener != null) listener.onFinished();
                 }, 3000);
                 break;
         }
     }
 
     public static void speakReply(Context context, String text) {
-        if (text == null || text.trim().isEmpty()) return;
-
-        Context appCtx = context.getApplicationContext();
-        if (sTts == null) {
-            sTts = new TextToSpeech(appCtx, status -> {
-                if (status == TextToSpeech.SUCCESS) {
-                    sTts.setLanguage(new Locale("ar", "EG"));
-                    sTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "VoiceReply");
-                }
-            });
-        } else {
-            sTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "VoiceReply");
-        }
+        // Use our high-fidelity Natural Egyptian voice synthesizer
+        EgyptianVoiceSynthesizer.speak(context, text);
     }
 }
