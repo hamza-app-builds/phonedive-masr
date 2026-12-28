@@ -13,10 +13,10 @@ KEY_ALIAS="phonedive"
 KEY_PASS="phonedive1234"
 
 OUT_DIR="$ROOT/release"
-FINAL_APK="$OUT_DIR/PhoneDive-Masr-v1.0.2-Release.apk"
+FINAL_APK="$OUT_DIR/PhoneDive-Masr-v1.0.3-Release.apk"
 
 echo "==============================================="
-echo " Building PhoneDive Masr v1.0.2 Release APK "
+echo " Building PhoneDive Masr v1.0.3 Release APK "
 echo "==============================================="
 
 rm -rf "$BUILD" "$OUT_DIR"

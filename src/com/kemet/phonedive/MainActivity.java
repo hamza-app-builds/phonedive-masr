@@ -139,10 +139,11 @@ public class MainActivity extends Activity {
             mTvOverlayStatus.setTextColor(Color.parseColor("#10B981"));
             mBtnEnableOverlay.setVisibility(View.GONE);
 
-            // Auto-start FloatingOrbService
-            try {
-                startService(new Intent(this, FloatingOrbService.class));
-            } catch (Exception ignored) {}
+            if (FloatingOrbService.getInstance() == null) {
+                try {
+                    startService(new Intent(this, FloatingOrbService.class));
+                } catch (Throwable ignored) {}
+            }
         } else {
             mTvOverlayStatus.setText("الزر العائم: يحتاج إذن ⚠️");
             mTvOverlayStatus.setTextColor(Color.parseColor("#EF4444"));

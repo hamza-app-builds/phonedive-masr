@@ -82,8 +82,6 @@ public class FloatingOrbService extends Service {
         super.onCreate();
         sInstance = this;
 
-        startForegroundNotification();
-
         if (Settings.canDrawOverlays(this)) {
             initFloatingViews();
             WakeWordDetector.start(this);
@@ -91,30 +89,6 @@ public class FloatingOrbService extends Service {
             Log.w(TAG, "SYSTEM_ALERT_WINDOW permission not granted.");
             stopSelf();
         }
-    }
-
-    private void startForegroundNotification() {
-        NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(
-                    CHANNEL_ID,
-                    "PhoneDive Masr Assistant Overlay",
-                    NotificationManager.IMPORTANCE_LOW
-            );
-            channel.setDescription("Shows active floating assistant status");
-            if (manager != null) manager.createNotificationChannel(channel);
-        }
-
-        Notification.Builder builder = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                ? new Notification.Builder(this, CHANNEL_ID)
-                : new Notification.Builder(this);
-
-        builder.setContentTitle("دايف مصر نشط")
-                .setContentText("المساعد الصوتي والتحكم الذكي جاهز")
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setOngoing(true);
-
-        startForeground(NOTIFICATION_ID, builder.build());
     }
 
     private void initFloatingViews() {
