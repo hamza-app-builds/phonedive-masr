@@ -3,6 +3,7 @@ package com.kemet.phonedive.engine;
 import android.content.Context;
 import android.os.Build;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 import android.util.Log;
 
@@ -12,32 +13,84 @@ import java.util.Set;
 /**
  * Natural Egyptian Voice Synthesizer.
  * Replaces robotic monotone TTS with calibrated natural human-like speech.
- * Automatically discovers and prioritizes Google Neural Egyptian voices (ar-EG).
+ * Directly binds to Google Speech Services (com.google.android.tts) neural voices.
  */
 public class EgyptianVoiceSynthesizer {
 
     private static final String TAG = "VoiceSynthesizer";
+    private static final String GOOGLE_TTS_PACKAGE = "com.google.android.tts";
+
     private static TextToSpeech sTts;
     private static boolean sIsReady = false;
+    private static Runnable sCurrentUtteranceDoneCallback;
 
     public interface InitCallback {
         void onReady();
     }
 
-    public static void init(Context context, InitCallback callback) {
+    public static synchronized void init(Context context, InitCallback callback) {
         if (sTts == null) {
-            sTts = new TextToSpeech(context.getApplicationContext(), status -> {
+            Context appContext = context.getApplicationContext();
+
+            TextToSpeech.OnInitListener listener = status -> {
                 if (status == TextToSpeech.SUCCESS) {
                     configureNaturalVoice();
+                    setupProgressListener();
                     sIsReady = true;
+                    Log.i(TAG, "Natural Egyptian TTS Engine Initialized successfully.");
                     if (callback != null) callback.onReady();
                 } else {
-                    Log.e(TAG, "Failed to initialize TextToSpeech engine.");
+                    Log.e(TAG, "Failed to initialize TextToSpeech engine with status: " + status);
+                    // Try fallback to default if Google TTS failed
+                    tryFallbackDefaultEngine(appContext, callback);
                 }
-            });
+            };
+
+            try {
+                // Prioritize Google Speech Services neural TTS engine
+                sTts = new TextToSpeech(appContext, listener, GOOGLE_TTS_PACKAGE);
+            } catch (Throwable t) {
+                Log.w(TAG, "Could not bind directly to Google TTS, falling back to default: " + t.getMessage());
+                tryFallbackDefaultEngine(appContext, callback);
+            }
         } else if (sIsReady && callback != null) {
             callback.onReady();
         }
+    }
+
+    private static void tryFallbackDefaultEngine(Context context, InitCallback callback) {
+        try {
+            sTts = new TextToSpeech(context, status -> {
+                if (status == TextToSpeech.SUCCESS) {
+                    configureNaturalVoice();
+                    setupProgressListener();
+                    sIsReady = true;
+                    if (callback != null) callback.onReady();
+                }
+            });
+        } catch (Throwable ignored) {}
+    }
+
+    private static void setupProgressListener() {
+        if (sTts == null) return;
+        sTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+            @Override
+            public void onStart(String utteranceId) {}
+
+            @Override
+            public void onDone(String utteranceId) {
+                if (sCurrentUtteranceDoneCallback != null) {
+                    Runnable cb = sCurrentUtteranceDoneCallback;
+                    sCurrentUtteranceDoneCallback = null;
+                    cb.run();
+                }
+            }
+
+            @Override
+            public void onError(String utteranceId) {
+                sCurrentUtteranceDoneCallback = null;
+            }
+        });
     }
 
     private static void configureNaturalVoice() {
@@ -47,30 +100,28 @@ public class EgyptianVoiceSynthesizer {
         int langResult = sTts.setLanguage(egyptianLocale);
 
         if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-            // Fallback to standard Arabic
             sTts.setLanguage(new Locale("ar"));
         }
 
-        // 1. Natural Pitch and Pace Calibration (Removes robotic stiffness)
-        // A pitch slightly below 1.0 (0.95) sounds warmer and more human.
-        // A speech rate of 1.02 delivers natural colloquial conversational tempo.
-        sTts.setPitch(0.96f);
-        sTts.setSpeechRate(1.04f);
+        // Natural Human Cadence: 1.0f pitch and 1.0f speed eliminates robotic distortion
+        sTts.setPitch(1.0f);
+        sTts.setSpeechRate(1.0f);
 
-        // 2. Discover Google Neural Voices for Egyptian Arabic
+        // Discover Google Neural Voices for Arabic
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             try {
                 Set<Voice> voices = sTts.getVoices();
                 if (voices != null) {
                     Voice bestVoice = null;
                     for (Voice v : voices) {
+                        if (v == null) continue;
                         String vName = v.getName().toLowerCase();
                         Locale vLoc = v.getLocale();
 
                         if (vLoc != null && "ar".equalsIgnoreCase(vLoc.getLanguage())) {
-                            // Look for Egyptian locale or high quality neural markers
+                            // Prioritize Egyptian locale or Neural/Wavenet voices
                             if ("EG".equalsIgnoreCase(vLoc.getCountry())) {
-                                if (vName.contains("network") || vName.contains("neural") || vName.contains("x-")) {
+                                if (vName.contains("neural") || vName.contains("wavenet") || vName.contains("network")) {
                                     bestVoice = v;
                                     break;
                                 }
@@ -86,26 +137,44 @@ public class EgyptianVoiceSynthesizer {
                         Log.i(TAG, "Selected Natural Egyptian Voice: " + bestVoice.getName());
                     }
                 }
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 Log.w(TAG, "Could not set custom voice: " + e.getMessage());
             }
         }
     }
 
     public static void speak(Context context, String text) {
-        if (text == null || text.trim().isEmpty()) return;
+        speak(context, text, null);
+    }
+
+    public static void speak(Context context, String text, Runnable onDone) {
+        if (text == null || text.trim().isEmpty()) {
+            if (onDone != null) onDone.run();
+            return;
+        }
 
         init(context, () -> {
             if (sTts != null) {
-                // Prepend smooth breathing pause for natural delivery
-                sTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "NaturalEgyptianVoice");
+                try {
+                    sCurrentUtteranceDoneCallback = onDone;
+                    sTts.stop(); // Stop any pending speech cleanly
+                    sTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "PhoneDiveUtterance_" + System.currentTimeMillis());
+                } catch (Throwable t) {
+                    Log.e(TAG, "Error in speak: " + t.getMessage());
+                    if (onDone != null) onDone.run();
+                }
+            } else if (onDone != null) {
+                onDone.run();
             }
         });
     }
 
     public static void stop() {
-        if (sTts != null && sTts.isSpeaking()) {
-            sTts.stop();
+        if (sTts != null) {
+            try {
+                sCurrentUtteranceDoneCallback = null;
+                sTts.stop();
+            } catch (Throwable ignored) {}
         }
     }
 }

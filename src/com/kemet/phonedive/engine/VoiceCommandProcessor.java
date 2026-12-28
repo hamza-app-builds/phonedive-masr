@@ -21,14 +21,49 @@ import java.util.ArrayList;
 /**
  * Orchestrator for Voice Commands & AI Screen Action Loop.
  * Integrates Speech-to-Text, Dialect Classification, Local Intents, and Gemini AI.
+ * Guaranteed safe microphone lifecycle with zero-leak watchdog timers.
  */
 public class VoiceCommandProcessor {
 
     private static final String TAG = "VoiceCommandProcessor";
     private static SpeechRecognizer sSpeechRecognizer;
+    private static boolean sIsListening = false;
+    private static final Handler sHandler = new Handler(Looper.getMainLooper());
+    private static Runnable sWatchdogRunnable;
 
     public interface CommandCompletionListener {
         void onFinished();
+    }
+
+    public static boolean isListening() {
+        return sIsListening;
+    }
+
+    public static void stopListening() {
+        sHandler.post(() -> {
+            sIsListening = false;
+            cancelWatchdog();
+            destroyRecognizer();
+            FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, null);
+        });
+    }
+
+    private static void cancelWatchdog() {
+        if (sWatchdogRunnable != null) {
+            sHandler.removeCallbacks(sWatchdogRunnable);
+            sWatchdogRunnable = null;
+        }
+    }
+
+    private static void destroyRecognizer() {
+        if (sSpeechRecognizer != null) {
+            try {
+                sSpeechRecognizer.cancel();
+                sSpeechRecognizer.destroy();
+            } catch (Throwable ignored) {}
+            sSpeechRecognizer = null;
+        }
+        sIsListening = false;
     }
 
     public static void startVoiceListening(Context context) {
@@ -36,76 +71,121 @@ public class VoiceCommandProcessor {
     }
 
     public static void startVoiceListening(Context context, CommandCompletionListener listener) {
-        new Handler(Looper.getMainLooper()).post(() -> {
-            if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-                Toast.makeText(context, "التعرف الصوتي غير متاح حالياً", Toast.LENGTH_SHORT).show();
+        sHandler.post(() -> {
+            if (sIsListening) {
+                // Toggle: Tapping while listening cancels the session
+                stopListening();
                 if (listener != null) listener.onFinished();
                 return;
             }
 
-            if (sSpeechRecognizer != null) {
-                try {
-                    sSpeechRecognizer.destroy();
-                } catch (Exception ignored) {}
+            if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+                Toast.makeText(context, "التعرف الصوتي غير متاح في هذا الهاتف", Toast.LENGTH_SHORT).show();
+                if (listener != null) listener.onFinished();
+                return;
             }
 
-            sSpeechRecognizer = SpeechRecognizer.createSpeechRecognizer(context);
-            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG");
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-EG");
-            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "تحدث لدايف مصر..");
-
-            FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.LISTENING, "سامعك.. اتفضل قول");
-
-            sSpeechRecognizer.setRecognitionListener(new RecognitionListener() {
-                @Override
-                public void onReadyForSpeech(Bundle params) {}
-
-                @Override
-                public void onBeginningOfSpeech() {}
-
-                @Override
-                public void onRmsChanged(float rmsdB) {}
-
-                @Override
-                public void onBufferReceived(byte[] buffer) {}
-
-                @Override
-                public void onEndOfSpeech() {
-                    FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.THINKING, "بفهم طلبك..");
-                }
-
-                @Override
-                public void onError(int error) {
-                    Log.w(TAG, "Speech error code: " + error);
-                    FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, "ما سمعتش كويس يا باشا");
-                    if (listener != null) listener.onFinished();
-                }
-
-                @Override
-                public void onResults(Bundle results) {
-                    ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (matches != null && !matches.isEmpty()) {
-                        String recognizedQuery = matches.get(0);
-                        processVoiceCommand(context, recognizedQuery, listener);
-                    } else {
-                        FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, "مفيش كلام اتلقط");
-                        if (listener != null) listener.onFinished();
-                    }
-                }
-
-                @Override
-                public void onPartialResults(Bundle partialResults) {}
-
-                @Override
-                public void onEvent(int eventType, Bundle params) {}
-            });
+            // Clean up any stale recognizer
+            destroyRecognizer();
+            sIsListening = true;
 
             try {
+                sSpeechRecognizer = SpeechRecognizer.createSpeechRecognizer(context.getApplicationContext());
+                Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG");
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-EG");
+                intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "تحدث لدايف مصر..");
+
+                FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.LISTENING, "سامعك.. اتفضل قول");
+
+                // Safety Watchdog: Auto-cancel if recognition hangs for > 8 seconds
+                cancelWatchdog();
+                sWatchdogRunnable = () -> {
+                    Log.w(TAG, "Speech recognition watchdog timeout reached.");
+                    stopListening();
+                    FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, null);
+                    if (listener != null) listener.onFinished();
+                };
+                sHandler.postDelayed(sWatchdogRunnable, 8000);
+
+                sSpeechRecognizer.setRecognitionListener(new RecognitionListener() {
+                    @Override
+                    public void onReadyForSpeech(Bundle params) {
+                        Log.i(TAG, "Speech recognizer ready for speech.");
+                    }
+
+                    @Override
+                    public void onBeginningOfSpeech() {
+                        Log.i(TAG, "User started speaking.");
+                    }
+
+                    @Override
+                    public void onRmsChanged(float rmsdB) {}
+
+                    @Override
+                    public void onBufferReceived(byte[] buffer) {}
+
+                    @Override
+                    public void onEndOfSpeech() {
+                        cancelWatchdog();
+                        FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.THINKING, "بفهم طلبك..");
+                    }
+
+                    @Override
+                    public void onError(int error) {
+                        Log.w(TAG, "Speech error code: " + error);
+                        cancelWatchdog();
+                        destroyRecognizer();
+
+                        String errorMsg;
+                        switch (error) {
+                            case SpeechRecognizer.ERROR_NO_MATCH:
+                            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
+                                errorMsg = "ما سمعتش كلام.. اضغط وجرب تاني";
+                                break;
+                            case SpeechRecognizer.ERROR_AUDIO:
+                                errorMsg = "خطأ في الميكروفون";
+                                break;
+                            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
+                                errorMsg = "إذن الميكروفون غير ممنوح";
+                                break;
+                            default:
+                                errorMsg = "جرب تضغط وتتكلم تاني";
+                                break;
+                        }
+
+                        FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, errorMsg);
+                        if (listener != null) listener.onFinished();
+                    }
+
+                    @Override
+                    public void onResults(Bundle results) {
+                        cancelWatchdog();
+                        destroyRecognizer();
+
+                        ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        if (matches != null && !matches.isEmpty()) {
+                            String recognizedQuery = matches.get(0);
+                            processVoiceCommand(context, recognizedQuery, listener);
+                        } else {
+                            FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, "مفيش كلام اتلقط");
+                            if (listener != null) listener.onFinished();
+                        }
+                    }
+
+                    @Override
+                    public void onPartialResults(Bundle partialResults) {}
+
+                    @Override
+                    public void onEvent(int eventType, Bundle params) {}
+                });
+
                 sSpeechRecognizer.startListening(intent);
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 Log.e(TAG, "Failed to start speech listening: " + e.getMessage());
+                cancelWatchdog();
+                destroyRecognizer();
                 FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, null);
                 if (listener != null) listener.onFinished();
             }
@@ -132,15 +212,25 @@ public class VoiceCommandProcessor {
 
         if (localResult.handledLocally) {
             FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.EXECUTING, localResult.feedbackMessage);
-            speakReply(context, localResult.feedbackMessage);
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, null);
-                if (listener != null) listener.onFinished();
-            }, 3000);
+            speakReply(context, localResult.feedbackMessage, () -> {
+                sHandler.postDelayed(() -> {
+                    FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, null);
+                    if (listener != null) listener.onFinished();
+                }, 1500);
+            });
             return;
         }
 
         // 3. Fallback to Cloud AI Brain (Gemini Flash)
+        String apiKey = GeminiBrainClient.getApiKey(context);
+        if (apiKey.isEmpty()) {
+            String noKeyMsg = "الأمر ده محتاج ذكاء اصطناعي. ضيف مفتاح Gemini المجاني من التطبيق، أو جرب الأوامر المحلية زي الكشاف، الواتساب، والصوت!";
+            FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, noKeyMsg);
+            speakReply(context, noKeyMsg);
+            if (listener != null) listener.onFinished();
+            return;
+        }
+
         PhoneDiveAccessibilityService service = PhoneDiveAccessibilityService.getInstance();
         if (service == null) {
             String errorMsg = "خدمة إمكانية الوصول غير مفعلة. يرجى تفعيلها من الإعدادات.";
@@ -157,9 +247,9 @@ public class VoiceCommandProcessor {
             @Override
             public void onSuccess(GeminiBrainClient.ActionPlan plan) {
                 FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.EXECUTING, plan.spokenReply);
-                speakReply(context, plan.spokenReply);
-
-                executePlanAction(service, plan, listener);
+                speakReply(context, plan.spokenReply, () -> {
+                    executePlanAction(service, plan, listener);
+                });
             }
 
             @Override
@@ -178,20 +268,20 @@ public class VoiceCommandProcessor {
             case "CLICK":
                 service.clickText(plan.target, (success, message) -> {
                     service.setExecuting(false);
-                    new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                    sHandler.postDelayed(() -> {
                         FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, null);
                         if (listener != null) listener.onFinished();
-                    }, 2500);
+                    }, 1500);
                 });
                 break;
 
             case "TYPE":
                 service.typeText(plan.text, (success, message) -> {
                     service.setExecuting(false);
-                    new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                    sHandler.postDelayed(() -> {
                         FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, null);
                         if (listener != null) listener.onFinished();
-                    }, 2500);
+                    }, 1500);
                 });
                 break;
 
@@ -199,26 +289,29 @@ public class VoiceCommandProcessor {
                 boolean down = "DOWN".equalsIgnoreCase(plan.target);
                 service.scrollScreen(down, (success, message) -> {
                     service.setExecuting(false);
-                    new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                    sHandler.postDelayed(() -> {
                         FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, null);
                         if (listener != null) listener.onFinished();
-                    }, 2000);
+                    }, 1500);
                 });
                 break;
 
             case "ANSWER":
             default:
                 service.setExecuting(false);
-                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                sHandler.postDelayed(() -> {
                     FloatingOrbService.updateOrbState(FloatingOrbService.OrbState.IDLE, null);
                     if (listener != null) listener.onFinished();
-                }, 3000);
+                }, 1500);
                 break;
         }
     }
 
     public static void speakReply(Context context, String text) {
-        // Use our high-fidelity Natural Egyptian voice synthesizer
-        EgyptianVoiceSynthesizer.speak(context, text);
+        speakReply(context, text, null);
+    }
+
+    public static void speakReply(Context context, String text, Runnable onDone) {
+        EgyptianVoiceSynthesizer.speak(context, text, onDone);
     }
 }

@@ -13,6 +13,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.Vibrator;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.util.Log;
@@ -27,18 +28,19 @@ import android.widget.Toast;
 
 import com.kemet.phonedive.R;
 import com.kemet.phonedive.core.PhoneDiveAccessibilityService;
+import com.kemet.phonedive.engine.EgyptianVoiceSynthesizer;
 import com.kemet.phonedive.engine.VoiceCommandProcessor;
 import com.kemet.phonedive.engine.WakeWordDetector;
 
 /**
- * Foreground Service maintaining the interactive Floating Action Orb.
- * Manages dragging, snapping, touch menus, and live status banners.
+ * Interactive Floating Action Orb Service.
+ * Single-Tap for instant voice interaction (One-Tap-to-Talk).
+ * Long-Press for Quick Action Menu.
+ * Drag to reposition with edge snapping.
  */
 public class FloatingOrbService extends Service {
 
     private static final String TAG = "FloatingOrbService";
-    private static final String CHANNEL_ID = "phonedive_orb_channel";
-    private static final int NOTIFICATION_ID = 1001;
 
     public enum OrbState {
         IDLE,
@@ -61,6 +63,8 @@ public class FloatingOrbService extends Service {
 
     private boolean isMenuOpen = false;
     private OrbState mCurrentState = OrbState.IDLE;
+    private Runnable mLongPressRunnable;
+    private boolean mHasLongPressed = false;
 
     public static FloatingOrbService getInstance() {
         return sInstance;
@@ -167,28 +171,26 @@ public class FloatingOrbService extends Service {
         menuBg.setStroke(2, Color.parseColor("#F59E0B"));
         menu.setBackground(menuBg);
 
-        // Mic Button
-        TextView micBtn = createMenuButton("🎙️ صوت", () -> {
-            toggleMenu(false);
-            VoiceCommandProcessor.startVoiceListening(this);
-        });
-
         // WhatsApp Shortcut
         TextView waBtn = createMenuButton("💬 واتساب", () -> {
             toggleMenu(false);
             VoiceCommandProcessor.processVoiceCommand(this, "افتح الواتساب");
         });
 
+        // Flashlight Shortcut
+        TextView torchBtn = createMenuButton("💡 كشاف", () -> {
+            toggleMenu(false);
+            VoiceCommandProcessor.processVoiceCommand(this, "ولع الكشاف");
+        });
+
         // Emergency Stop Button
         TextView stopBtn = createMenuButton("🛑 إيقاف", () -> {
             toggleMenu(false);
-            PhoneDiveAccessibilityService service = PhoneDiveAccessibilityService.getInstance();
-            if (service != null) service.stopAllActions();
-            applyState(OrbState.IDLE, "تم الإيقاف فوراً");
+            emergencyStop();
         });
 
-        menu.addView(micBtn);
         menu.addView(waBtn);
+        menu.addView(torchBtn);
         menu.addView(stopBtn);
 
         return menu;
@@ -221,25 +223,47 @@ public class FloatingOrbService extends Service {
                         initialTouchX = event.getRawX();
                         initialTouchY = event.getRawY();
                         touchStartTime = System.currentTimeMillis();
+                        mHasLongPressed = false;
+
+                        // Long-press handler to toggle quick menu
+                        cancelLongPress();
+                        mLongPressRunnable = () -> {
+                            mHasLongPressed = true;
+                            vibrate(50);
+                            toggleMenu(!isMenuOpen);
+                        };
+                        mHandler.postDelayed(mLongPressRunnable, 550);
                         return true;
 
                     case MotionEvent.ACTION_MOVE:
+                        float deltaMoveX = Math.abs(event.getRawX() - initialTouchX);
+                        float deltaMoveY = Math.abs(event.getRawY() - initialTouchY);
+
+                        if (deltaMoveX > 18 || deltaMoveY > 18) {
+                            cancelLongPress();
+                        }
+
                         mParams.x = initialX + (int) (event.getRawX() - initialTouchX);
                         mParams.y = initialY + (int) (event.getRawY() - initialTouchY);
-                        mWindowManager.updateViewLayout(mRootContainer, mParams);
+                        try {
+                            mWindowManager.updateViewLayout(mRootContainer, mParams);
+                        } catch (Exception ignored) {}
                         return true;
 
                     case MotionEvent.ACTION_UP:
+                        cancelLongPress();
                         long duration = System.currentTimeMillis() - touchStartTime;
                         float deltaX = Math.abs(event.getRawX() - initialTouchX);
                         float deltaY = Math.abs(event.getRawY() - initialTouchY);
 
-                        if (duration < 250 && deltaX < 15 && deltaY < 15) {
-                            // Click detected!
-                            onOrbClicked();
-                        } else {
-                            // Drag released -> Snap smoothly to nearest side
-                            snapToScreenEdge();
+                        if (!mHasLongPressed) {
+                            if (duration < 350 && deltaX < 20 && deltaY < 20) {
+                                // Single Tap Detected -> Instant One-Tap Voice Action!
+                                onOrbSingleTapped();
+                            } else {
+                                // Drag released -> Snap smoothly to nearest side
+                                snapToScreenEdge();
+                            }
                         }
                         return true;
                 }
@@ -248,17 +272,49 @@ public class FloatingOrbService extends Service {
         });
     }
 
-    private void onOrbClicked() {
-        if (mCurrentState == OrbState.EXECUTING) {
-            // Immediate Emergency Stop on Tap during action execution
-            PhoneDiveAccessibilityService service = PhoneDiveAccessibilityService.getInstance();
-            if (service != null) service.stopAllActions();
-            applyState(OrbState.IDLE, "تم الإيقاف");
+    private void cancelLongPress() {
+        if (mLongPressRunnable != null) {
+            mHandler.removeCallbacks(mLongPressRunnable);
+            mLongPressRunnable = null;
+        }
+    }
+
+    private void onOrbSingleTapped() {
+        if (isMenuOpen) {
+            toggleMenu(false);
             return;
         }
 
-        // Toggle Quick Action Menu
-        toggleMenu(!isMenuOpen);
+        if (mCurrentState == OrbState.EXECUTING) {
+            // Tap during action execution -> Immediate Emergency Stop
+            emergencyStop();
+            return;
+        }
+
+        if (mCurrentState == OrbState.LISTENING) {
+            // Tap while listening -> Cancel listening
+            VoiceCommandProcessor.stopListening();
+            return;
+        }
+
+        // ONE-TAP TO TALK: Instantly start voice recognition!
+        vibrate(40);
+        VoiceCommandProcessor.startVoiceListening(this);
+    }
+
+    private void emergencyStop() {
+        PhoneDiveAccessibilityService service = PhoneDiveAccessibilityService.getInstance();
+        if (service != null) service.stopAllActions();
+        VoiceCommandProcessor.stopListening();
+        EgyptianVoiceSynthesizer.stop();
+        applyState(OrbState.IDLE, "تم الإيقاف فوراً");
+    }
+
+    private void vibrate(int ms) {
+        try {
+            Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+            if (v != null) v.vibrate(ms);
+        } catch (Throwable ignored) {}
     }
 
     private void toggleMenu(boolean open) {
@@ -302,7 +358,10 @@ public class FloatingOrbService extends Service {
     public void onDestroy() {
         super.onDestroy();
         sInstance = null;
-        WakeWordDetector.stop();
+        cancelLongPress();
+        WakeWordDetector.stop(this);
+        VoiceCommandProcessor.stopListening();
+        EgyptianVoiceSynthesizer.stop();
         if (mWindowManager != null && mRootContainer != null) {
             try {
                 mWindowManager.removeView(mRootContainer);

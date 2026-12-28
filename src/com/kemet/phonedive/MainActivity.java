@@ -23,6 +23,7 @@ import android.widget.Toast;
 import com.kemet.phonedive.ai.GeminiBrainClient;
 import com.kemet.phonedive.core.PhoneDiveAccessibilityService;
 import com.kemet.phonedive.dialects.EgyptianDialectEngine;
+import com.kemet.phonedive.engine.EgyptianVoiceSynthesizer;
 import com.kemet.phonedive.engine.VoiceCommandProcessor;
 import com.kemet.phonedive.engine.WakeWordDetector;
 import com.kemet.phonedive.overlay.FloatingOrbService;
@@ -48,9 +49,11 @@ public class MainActivity extends Activity {
     private Spinner mSpinnerDialect;
     private EditText mEtGeminiKey;
     private Button mBtnSaveKey;
+    private Button mBtnGetFreeKey;
 
     private Button mBtnTestVoice;
     private Button mBtnTestShield;
+    private Button mBtnTtsSettings;
     private Switch mSwitchWakeWord;
 
     @Override
@@ -69,7 +72,7 @@ public class MainActivity extends Activity {
         super.onResume();
         updatePermissionStatuses();
         if (mSwitchWakeWord != null) {
-            mSwitchWakeWord.setChecked(WakeWordDetector.isWakeWordEnabled(this));
+            mSwitchWakeWord.setChecked(WakeWordDetector.isShakeToTalkEnabled(this));
         }
     }
 
@@ -85,19 +88,21 @@ public class MainActivity extends Activity {
 
         mSwitchWakeWord = findViewById(R.id.switch_wake_word);
         if (mSwitchWakeWord != null) {
-            mSwitchWakeWord.setChecked(WakeWordDetector.isWakeWordEnabled(this));
+            mSwitchWakeWord.setChecked(WakeWordDetector.isShakeToTalkEnabled(this));
             mSwitchWakeWord.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                WakeWordDetector.setWakeWordEnabled(this, isChecked);
-                Toast.makeText(this, isChecked ? "تم تفعيل الاستماع بالنداء (يا دايف)!" : "تم إيقاف الاستماع بالنداء", Toast.LENGTH_SHORT).show();
+                WakeWordDetector.setShakeToTalkEnabled(this, isChecked);
+                Toast.makeText(this, isChecked ? "تم تفعيل الاستماع بهز الموبايل!" : "تم إيقاف الاستماع بالهز", Toast.LENGTH_SHORT).show();
             });
         }
 
         mSpinnerDialect = findViewById(R.id.spinner_dialect);
         mEtGeminiKey = findViewById(R.id.et_gemini_key);
         mBtnSaveKey = findViewById(R.id.btn_save_key);
+        mBtnGetFreeKey = findViewById(R.id.btn_get_free_key);
 
         mBtnTestVoice = findViewById(R.id.btn_test_voice);
         mBtnTestShield = findViewById(R.id.btn_test_shield);
+        mBtnTtsSettings = findViewById(R.id.btn_tts_settings);
 
         mBtnEnableAccessibility.setOnClickListener(v -> {
             Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
@@ -117,6 +122,27 @@ public class MainActivity extends Activity {
                 requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO_PERMISSION);
             }
         });
+
+        if (mBtnGetFreeKey != null) {
+            mBtnGetFreeKey.setOnClickListener(v -> {
+                Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey"));
+                startActivity(browserIntent);
+            });
+        }
+
+        if (mBtnTtsSettings != null) {
+            mBtnTtsSettings.setOnClickListener(v -> {
+                try {
+                    Intent ttsIntent = new Intent("com.android.settings.TTS_SETTINGS");
+                    startActivity(ttsIntent);
+                } catch (Throwable t) {
+                    // Fallback to general settings
+                    try {
+                        startActivity(new Intent(Settings.ACTION_SETTINGS));
+                    } catch (Throwable ignored) {}
+                }
+            });
+        }
     }
 
     private void updatePermissionStatuses() {

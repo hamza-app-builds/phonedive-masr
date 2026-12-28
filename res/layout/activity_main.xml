@@ -139,7 +139,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Hands-Free Wake Word Card -->
+        <!-- Hands-Free & Interaction Card -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -148,20 +148,53 @@
             android:orientation="vertical"
             android:padding="16dp">
 
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="طرق الاستماع والتفاعل الذكي"
+                android:textColor="@color/kemet_gold"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <!-- Single Tap Feature Note -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="⚡ لمسة واحدة للشعار: اضغط الشعار العائم مرة واحدة ليتحدث معك فوراً بدون فتح أي قوائم!"
+                android:textColor="@color/nile_cyan_light"
+                android:textSize="13sp" />
+
+            <!-- Shake to Talk Switch -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <TextView
+                <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="الاستماع بالنداء (بدون لمس الهاتف)"
-                    android:textColor="@color/kemet_gold"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="هز الموبايل للاستماع (Shake to Talk)"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="هز هاتفك هزة خفيفة ليبدأ المساعد بالاستماع فوراً بدون لمس الشاشة"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+                </LinearLayout>
 
                 <Switch
                     android:id="@+id/switch_wake_word"
@@ -169,13 +202,15 @@
                     android:layout_height="wrap_content" />
             </LinearLayout>
 
-            <TextView
-                android:layout_width="wrap_content"
+            <!-- Voice TTS Settings Button -->
+            <Button
+                android:id="@+id/btn_tts_settings"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="قل «يا دايف» أو «يا مساعد» أو «يا باشا» وسيبدأ المساعد في الاستماع وتنفيذ جملتك فوراً بدون الحاجة للضغط على الزر العائم!"
-                android:textColor="@color/nile_cyan_light"
-                android:textSize="12sp" />
+                android:layout_marginTop="12dp"
+                android:backgroundTint="@color/bg_card_highlight"
+                android:text="🔊 تحسين الصوت البشري (خدمات نطق جوجل)"
+                android:textColor="@color/text_primary" />
         </LinearLayout>
 
         <!-- Dialect Selector Card -->
@@ -232,9 +267,18 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="اختياري: يتيح التصفح المعقد، أو اترك فارغاً للوضع المحلي 100% أوفلاين"
-                android:textColor="@color/text_secondary"
+                android:text="💡 ملحوظة: جميع أوامر الموبايل (الكشاف، الصوت، الواتساب، الرصيد، المنبه، الكاميرا) تعمل 100% أوفلاين بدون مفتاح وبدون إنترنت!"
+                android:textColor="@color/nile_cyan_light"
                 android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btn_get_free_key"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:backgroundTint="@color/nile_cyan"
+                android:text="🔑 الحصول على مفتاح Gemini مجاني في 10 ثواني"
+                android:textColor="@color/bg_dark" />
 
             <EditText
                 android:id="@+id/et_gemini_key"
@@ -282,7 +326,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:backgroundTint="@color/nile_cyan"
-                android:text="🎙️ تحدث لدايف مصر الآن"
+                android:text="🎙️ تحدث لدايف مصر الآن (اختبار صوتي)"
                 android:textColor="@color/bg_dark" />
 
             <Button
@@ -301,7 +345,7 @@
             android:layout_height="wrap_content"
             android:gravity="center"
             android:paddingTop="12dp"
-            android:text="PhoneDive Masr v1.0.0 — Kemet AI Labs"
+            android:text="PhoneDive Masr v1.0.4 — Kemet AI Labs"
             android:textColor="@color/text_muted"
             android:textSize="12sp" />
 
