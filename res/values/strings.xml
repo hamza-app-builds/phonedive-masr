@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PhoneDive Masr</string>
+    <string name="app_name_ar">دايف مصر</string>
+    <string name="accessibility_service_label">PhoneDive Masr Assistant</string>
+    <string name="accessibility_service_description">AI Voice &amp; Touch Assistant for Android with 6 Egyptian Dialects, Financial Shield, and Privacy Guard.</string>
+    
+    <string name="status_ready">Ready</string>
+    <string name="status_listening">Listening…</string>
+    <string name="status_thinking">Thinking…</string>
+    <string name="status_executing">Executing…</string>
+    <string name="status_stopped">Stopped</string>
+    <string name="financial_shield_alert">Financial Shield Active! Automated control paused on this banking app for your safety.</string>
+    <string name="anti_scam_otp_alert">Security Alert! Never share your verification OTP code with anyone!</string>
+</resources>

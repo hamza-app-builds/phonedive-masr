@@ -1,0 +1,19 @@
+# Build outputs
+build/
+release/
+*.apk
+*.aab
+*.dex
+*.class
+
+# Keystores & Secrets
+*.keystore
+*.jks
+local.properties
+.phonedive-keys/
+
+# IDE files
+.idea/
+*.iml
+.gradle/
+.DS_Store

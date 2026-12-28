@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">دايف مصر (PhoneDive Masr)</string>
+    <string name="app_name_ar">دايف مصر</string>
+    <string name="accessibility_service_label">مساعد دايف مصر الذكي</string>
+    <string name="accessibility_service_description">مساعد صوتي ولمسي ذكي بـ 6 لهجات مصرية، مع درع حماية إنستاباي والمحافظ وخصوصية مشددة.</string>
+    
+    <string name="status_ready">جاهز يا باشا</string>
+    <string name="status_listening">سامعك.. اتفضل</string>
+    <string name="status_thinking">بفكر فيها..</string>
+    <string name="status_executing">بنفذ حالا..</string>
+    <string name="status_stopped">تم الإيقاف</string>
+    <string name="financial_shield_alert">درع الأمان نشط! تم قفل التحكم التلقائي على هذا التطبيق المالي لحمايتك.</string>
+    <string name="anti_scam_otp_alert">تحذير أمني خطير! إياك تشارك كود التأكيد (OTP) مع أي حد في التليفون مهما قال إنه من البنك!</string>
+</resources>
